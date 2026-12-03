@@ -4,7 +4,9 @@
 
 一个只使用 **OpenCV DNN** 的精简、跨平台 PP-OCR 推理项目。它把完整 OCR 与裁剪文字识别收敛到稳定的 C ABI，并同时提供 C/C#/Python 示例、基于 cpp-httplib 的 HTTP 服务、测试网页和可选的 spdlog 日志。
 
-当前内置模型为 PP-OCRv6 Tiny Chinese，推理设备为 CPU。项目不依赖 Paddle Runtime、ONNX Runtime、DirectML、OpenVINO 或 TensorRT。
+内置 PP-OCRv6 Tiny、Small 和 Medium 三档模型，默认使用 Tiny，推理设备为 CPU。
+模型来源、校验和切换方式见 [PP-OCRv6 ONNX 模型](models/README.md)。
+项目不依赖 Paddle Runtime、ONNX Runtime、DirectML、OpenVINO 或 TensorRT。
 
 > 当前正式版本：`v1.1.0`。C ABI v1、HTTP API v1、配置 Schema v1、JSONL
 > 日志 Schema v1 与模型清单 Schema v1 已正式冻结；整个 1.x 系列保持向后兼容，
@@ -34,13 +36,13 @@
 通过回环地址使用 keep-alive 和二进制图片请求，正式采集前执行并发预热，测试期间
 关闭文件日志。
 
-| 场景 | 引擎数 / 并发 | 吞吐 | 客户端 P95 | 热身后 RSS |
-| --- | ---: | ---: | ---: | ---: |
-| 完整 OCR | 1 / 1 | 6.17 req/s | 177.97 ms | 约 151 MB |
-| 完整 OCR | 2 / 2 | 6.98 req/s | 336.50 ms | 约 284 MB |
-| 仅识别（已裁剪文字行） | 1 / 1 | 126.14 req/s | 9.39 ms | 约 154 MB |
-| 仅识别（已裁剪文字行） | 2 / 2 | 172.69 req/s | 13.68 ms | 约 287 MB |
-| 仅识别（已裁剪文字行） | 4 / 4 | 199.80 req/s | 24.32 ms | 约 551 MB |
+| 场景                   | 引擎数 / 并发 |         吞吐 | 客户端 P95 | 热身后 RSS |
+| ---------------------- | ------------: | -----------: | ---------: | ---------: |
+| 完整 OCR               |         1 / 1 |   6.17 req/s |  177.97 ms |  约 151 MB |
+| 完整 OCR               |         2 / 2 |   6.98 req/s |  336.50 ms |  约 284 MB |
+| 仅识别（已裁剪文字行） |         1 / 1 | 126.14 req/s |    9.39 ms |  约 154 MB |
+| 仅识别（已裁剪文字行） |         2 / 2 | 172.69 req/s |   13.68 ms |  约 287 MB |
+| 仅识别（已裁剪文字行） |         4 / 4 | 199.80 req/s |   24.32 ms |  约 551 MB |
 
 1000 次多尺寸、并发 4 稳定性测试全部成功，RSS 净增长 `2.32 MB`，异常输入后
 正常 OCR 可以恢复。完整 OCR 在这台机器上使用 4 个引擎会因 CPU 争用而降低吞吐，
@@ -78,7 +80,7 @@ chmod +x run-http-service.sh
 ./run-http-service.sh
 ```
 
-服务就绪后访问 <http://127.0.0.1:8787/>。启动时会固定输出作者、QQ、配置文件位置和全部有效参数；即使关闭 spdlog，也不会隐藏这段核对信息。QQ群只记录在本文档中，不在服务控制台和网页输出。
+服务就绪后访问 [http://127.0.0.1:8787/](http://127.0.0.1:8787/)。启动时会固定输出作者、QQ、配置文件位置和全部有效参数；即使关闭 spdlog，也不会隐藏这段核对信息。QQ群只记录在本文档中，不在服务控制台和网页输出。
 
 ### Docker / Docker Compose
 
@@ -230,7 +232,7 @@ dotnet run --project examples/csharp -c Release -- `
 
 ## 从源码构建
 
-要求：CMake 3.24+、C++17 编译器、OpenCV 5.0+（`core`、`imgproc`、`imgcodecs`、`dnn` 及其依赖模块）。
+要求 CMake 3.24+、C++17 编译器和 OpenCV 5.1.0，包含 `core`、`imgproc`、`imgcodecs`、`dnn` 及其依赖模块。
 
 项目只支持 OpenCV 5，不兼容 OpenCV 4.x。OpenCV 5 本身要求 C++17，项目也使用了 `std::filesystem` 等 C++17 能力。对外接口是稳定 C ABI，调用方无需采用 C++17。GCC 8 的 `std::filesystem` 会自动补充链接 `stdc++fs`，可覆盖统信 UOS 20 / Debian 10 时代的工具链。若必须支持 OpenCV 4.x 或只提供 C++11 工具链的旧系统，应单独维护兼容项目。
 
@@ -269,8 +271,8 @@ Linux 与 macOS CI 会在 OpenCV 编译安装成功后保存缓存，后续相�
 
 - 作者：天天代码码天天
 - QQ：819069052
-- QQ Group: C# 人工智能实践 | 群号: 758616458
-- 项目地址：<https://github.com/lxw112190/lw.PPOCR.OpenCVDNN>
+- QQ Group: 天天代码码天天 | 群号: 264292622
+- 项目地址：[https://github.com/lxw112190/lw.PPOCR.OpenCVDNN](https://github.com/lxw112190/lw.PPOCR.OpenCVDNN)
 
 如果项目对你有帮助，可以扫码支持维护：
 

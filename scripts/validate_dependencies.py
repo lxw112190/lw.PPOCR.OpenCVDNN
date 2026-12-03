@@ -20,15 +20,14 @@ def main() -> int:
         encoding="utf-8"))
     if lock.get("lock_version") != 1:
         raise RuntimeError("unsupported dependency lock version")
-    if lock.get("release_opencv_version") != "5.0.0":
-        raise RuntimeError("release OpenCV version must remain 5.0.0")
-
     names = set()
     references = set()
     checked_files = 0
     for component in lock.get("components", []):
         name = component["name"]
         reference = component["bom_ref"]
+        if name == "OpenCV" and component["version"] != lock.get("release_opencv_version"):
+            raise RuntimeError("OpenCV component does not match the release OpenCV version")
         if name in names or reference in references:
             raise RuntimeError(f"duplicate dependency identity: {name}")
         names.add(name)
@@ -67,6 +66,9 @@ def main() -> int:
             if field in component and re.fullmatch(
                     r"[0-9a-f]{64}", component[field]) is None:
                 raise RuntimeError(f"invalid {field} for {name}")
+
+    if "OpenCV" not in names:
+        raise RuntimeError("missing OpenCV component")
 
     notice = (root / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
     notice_names = {

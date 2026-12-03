@@ -4,7 +4,9 @@
 
 A small, cross-platform PP-OCR inference project powered exclusively by **OpenCV DNN**. It exposes full OCR and cropped-text recognition through a compact C ABI, with C/C#/Python examples, a cpp-httplib HTTP service, a browser test page, and optional spdlog logging.
 
-The bundled model is PP-OCRv6 Tiny Chinese and inference currently targets the CPU. Paddle Runtime, ONNX Runtime, DirectML, OpenVINO, and TensorRT are not required.
+The project bundles PP-OCRv6 Tiny, Small, and Medium and defaults to Tiny on CPU.
+See the [model sources and selection guide](models/README.md) for provenance and configuration.
+Paddle Runtime, ONNX Runtime, DirectML, OpenVINO, and TensorRT are not required.
 
 > Current stable release: `v1.1.0`. C ABI v1, HTTP API v1,
 > configuration Schema v1, JSONL log Schema v1, and model-manifest Schema v1
@@ -207,7 +209,7 @@ dotnet run --project examples/csharp -c Release -- `
 
 ## Build from source
 
-Requirements: CMake 3.24+, a C++17 compiler, and OpenCV 5.0+ with `core`, `imgproc`, `imgcodecs`, `dnn`, and their dependency modules.
+Requirements are CMake 3.24+, a C++17 compiler, and OpenCV 5.1.0 with `core`, `imgproc`, `imgcodecs`, `dnn`, and their dependency modules.
 
 The project supports OpenCV 5 only and is not compatible with OpenCV 4.x. OpenCV 5 requires C++17, and the project also uses C++17 facilities such as `std::filesystem`. Consumers call a stable C ABI and do not need to use C++17 themselves. GCC 8 builds automatically link `stdc++fs` for UOS 20 / Debian 10-era toolchains. Maintain a separate compatibility project for OpenCV 4.x or legacy systems limited to a C++11 toolchain.
 

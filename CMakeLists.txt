@@ -41,10 +41,7 @@ elseif(UNIX)
     set(CMAKE_INSTALL_RPATH "$ORIGIN")
 endif()
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs dnn)
-if(OpenCV_VERSION VERSION_LESS 5.0)
-    message(FATAL_ERROR "OpenCV 5.0 or newer is required")
-endif()
+find_package(OpenCV 5.1.0 EXACT REQUIRED COMPONENTS core imgproc imgcodecs dnn)
 find_package(Threads REQUIRED)
 
 add_library(lw_ppocr SHARED
@@ -239,7 +236,9 @@ endif()
 install(FILES include/lw/ppocr.h DESTINATION include/lw)
 install(FILES models/model-manifest.schema.json DESTINATION models)
 install(DIRECTORY schemas DESTINATION .)
-install(DIRECTORY models/ppocrv6-tiny DESTINATION models)
+install(FILES models/README.md DESTINATION models)
+install(DIRECTORY models/ppocrv6-tiny models/ppocrv6-small models/ppocrv6-medium
+    DESTINATION models)
 install(DIRECTORY www/ DESTINATION www)
 install(FILES http-service.json DESTINATION .)
 install(FILES

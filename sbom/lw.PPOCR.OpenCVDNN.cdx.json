@@ -13,16 +13,16 @@
     "properties": [
       {
         "name": "lw.ppocr.release_opencv_version",
-        "value": "5.0.0"
+        "value": "5.1.0"
       }
     ]
   },
   "components": [
     {
       "type": "library",
-      "bom-ref": "pkg:github/yhirose/cpp-httplib@0.49.0",
+      "bom-ref": "pkg:github/yhirose/cpp-httplib@0.69.0",
       "name": "cpp-httplib",
-      "version": "0.49.0",
+      "version": "0.69.0",
       "licenses": [
         {
           "license": {
@@ -30,17 +30,17 @@
           }
         }
       ],
-      "purl": "pkg:github/yhirose/cpp-httplib@0.49.0",
+      "purl": "pkg:github/yhirose/cpp-httplib@0.69.0",
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/yhirose/cpp-httplib"
+          "url": "https://github.com/yhirose/cpp-httplib/tree/v0.69.0"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "11652ba436bc992adab170147d0f673bfb7d6a03df5906b0b299a6bd78002f13"
+          "content": "8acb0b23965edd20fb8e576a783bcd3c31ab685bd58573d3978431b812b923b0"
         }
       ]
     },
@@ -175,6 +175,58 @@
       ]
     },
     {
+      "type": "machine-learning-model",
+      "bom-ref": "pkg:generic/paddleocr-pp-ocrv6-small@6",
+      "name": "PP-OCRv6 Small models",
+      "version": "6",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/paddleocr-pp-ocrv6-small@6",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "96a10c41e0b7e7234e1ef39ca3908db46fd8eaad7d7eb227a393f5ad89d194e6"
+        }
+      ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "pkg:generic/paddleocr-pp-ocrv6-medium@6",
+      "name": "PP-OCRv6 Medium models",
+      "version": "6",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/paddleocr-pp-ocrv6-medium@6",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e02eb119785afee35f618d8b2c2909e4d8a4cf3606f5516022d0a2f638418573"
+        }
+      ]
+    },
+    {
       "type": "library",
       "bom-ref": "pkg:npm/pdfjs-dist@5.6.205",
       "name": "pdfjs-dist",
@@ -228,9 +280,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:generic/opencv@5.0.0",
+      "bom-ref": "pkg:generic/opencv@5.1.0",
       "name": "OpenCV",
-      "version": "5.0.0",
+      "version": "5.1.0",
       "licenses": [
         {
           "license": {
@@ -238,7 +290,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/opencv@5.0.0",
+      "purl": "pkg:generic/opencv@5.1.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -248,21 +300,21 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095"
+          "content": "1de97dafda7e85aa8a3bc33774de6fab607b502ba37a34e859af1c57073f7767"
         }
       ],
       "properties": [
         {
           "name": "lw.ppocr.source_commit",
-          "value": "40738fb16ceddb5fb3fea747585f7ce6abb0605b"
+          "value": "e4f78fbcf1a773fbed69e14500e8b734963eb585"
         },
         {
           "name": "lw.ppocr.source_archive_sha256",
-          "value": "b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095"
+          "value": "1de97dafda7e85aa8a3bc33774de6fab607b502ba37a34e859af1c57073f7767"
         },
         {
           "name": "lw.ppocr.windows_archive_sha256",
-          "value": "9c6c1fcea58acdf06edba13148b2246e00c2658143fa51e61ecd370db8c39f63"
+          "value": "7f3365154dcc3543eb75855e9dd1e144e94c7f666be16ed2e563faa5d93b0b7b"
         }
       ]
     }
@@ -271,19 +323,21 @@
     {
       "ref": "pkg:github/lxw112190/lw.PPOCR.OpenCVDNN@1.1.0",
       "dependsOn": [
-        "pkg:github/yhirose/cpp-httplib@0.49.0",
+        "pkg:github/yhirose/cpp-httplib@0.69.0",
         "pkg:github/nlohmann/json@3.12.0",
         "pkg:github/gabime/spdlog@1.17.0",
         "pkg:github/fmtlib/fmt@12.1.0",
         "pkg:generic/clipper@6.4.2",
         "pkg:generic/paddleocr-pp-ocrv6-tiny-chinese@6",
+        "pkg:generic/paddleocr-pp-ocrv6-small@6",
+        "pkg:generic/paddleocr-pp-ocrv6-medium@6",
         "pkg:npm/pdfjs-dist@5.6.205",
         "pkg:generic/pdfium@152.0.7947.0",
-        "pkg:generic/opencv@5.0.0"
+        "pkg:generic/opencv@5.1.0"
       ]
     },
     {
-      "ref": "pkg:github/yhirose/cpp-httplib@0.49.0",
+      "ref": "pkg:github/yhirose/cpp-httplib@0.69.0",
       "dependsOn": []
     },
     {
@@ -309,6 +363,14 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:generic/paddleocr-pp-ocrv6-small@6",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:generic/paddleocr-pp-ocrv6-medium@6",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:npm/pdfjs-dist@5.6.205",
       "dependsOn": []
     },
@@ -317,7 +379,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:generic/opencv@5.0.0",
+      "ref": "pkg:generic/opencv@5.1.0",
       "dependsOn": []
     }
   ]

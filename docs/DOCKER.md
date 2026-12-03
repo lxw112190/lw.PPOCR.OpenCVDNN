@@ -1,8 +1,8 @@
 # Docker / Docker Compose
 
 The official container currently targets `linux/amd64` and uses the OpenCV DNN
-CPU backend. It includes OpenCV 5.0.0, the PP-OCRv6 Tiny models, the HTTP
-service, and the browser page.
+CPU backend. The current Dockerfile builds with OpenCV 5.1.0 and includes
+PP-OCRv6 Tiny, Small, and Medium, the HTTP service, and the browser page.
 
 ## 中文说明
 

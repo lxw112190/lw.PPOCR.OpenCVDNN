@@ -1,0 +1,65 @@
+{
+  "$schema": "../model-manifest.schema.json",
+  "schema_version": 1,
+  "name": "PP-OCRv6 small multilingual",
+  "family": "PP-OCRv6",
+  "language": "multilingual",
+  "dictionary": {
+    "path": "ppocr_keys.txt",
+    "sha256": "118d0f0714ad2a37668c23d6541f2c3feb65b8214041265b567f7fd5b3365d8e"
+  },
+  "stages": {
+    "detector": {
+      "input_name": "x",
+      "output_name": "fetch_name_0",
+      "input_shape": [
+        -1,
+        3,
+        -1,
+        -1
+      ],
+      "artifacts": {
+        "onnx": {
+          "path": "det.onnx",
+          "format": "onnx",
+          "precision": "fp32",
+          "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"
+        }
+      }
+    },
+    "classifier": {
+      "input_shape": [
+        1,
+        3,
+        80,
+        160
+      ],
+      "artifacts": {
+        "onnx": {
+          "path": "cls.onnx",
+          "format": "onnx",
+          "precision": "fp32",
+          "sha256": "dd8b2b61983d76ab230a58da9e0e0e84956b71c3877f2ce6e438fe22d74d2cf2"
+        }
+      }
+    },
+    "recognizer": {
+      "input_name": "x",
+      "output_name": "fetch_name_0",
+      "input_shape": [
+        1,
+        3,
+        48,
+        320
+      ],
+      "artifacts": {
+        "onnx": {
+          "path": "rec.onnx",
+          "format": "onnx",
+          "precision": "fp32",
+          "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"
+        }
+      }
+    }
+  }
+}

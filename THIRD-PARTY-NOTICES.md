@@ -11,6 +11,8 @@ This project includes or distributes the following third-party components:
 | fmt (bundled with spdlog) | Log message formatting | BSD-2-Clause |
 | Clipper | DB text-box polygon expansion | BSL-1.0 |
 | PaddleOCR models | PP-OCR model artifacts | Apache-2.0 |
+| PP-OCRv6 Small models | PaddleOCR detection and recognition | Apache-2.0 |
+| PP-OCRv6 Medium models | PaddleOCR detection and recognition | Apache-2.0 |
 | PDFium | PDF parsing, text-layer extraction and page rendering | BSD-style license plus bundled dependency licenses |
 | pdfjs-dist (PDF.js) | Browser-side PDF page rendering for the test web page | Apache-2.0 |
 | Microsoft Visual C++ Runtime | Windows package runtime | Microsoft Software License Terms |
@@ -20,3 +22,6 @@ The corresponding license texts or redistribution notices are available in
 `licenses/` (including `licenses/pdfium/`) and the official runtime
 distributions. The project license does not replace or modify any third-party
 license.
+
+The [model source table](models/README.md) links to the PaddlePaddle releases
+for Tiny, Small, Medium, and the shared text-line orientation model.

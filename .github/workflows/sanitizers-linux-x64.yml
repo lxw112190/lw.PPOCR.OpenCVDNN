@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 env:
-  OPENCV_VERSION: 5.0.0
-  OPENCV_SOURCE_SHA256: b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095
+  OPENCV_VERSION: 5.1.0
+  OPENCV_SOURCE_SHA256: 1de97dafda7e85aa8a3bc33774de6fab607b502ba37a34e859af1c57073f7767
 
 jobs:
   asan-ubsan:
@@ -37,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl libjpeg-dev libpng-dev \
-            libtiff-dev pkg-config python3 python3-pip tar zlib1g-dev
+            libtiff-dev pkg-config python3 python3-pip tar unzip zlib1g-dev
           python3 -m pip install --user cmake==3.31.6 ninja==1.11.1.4
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
@@ -45,8 +45,8 @@ jobs:
         id: opencv-cache
         uses: actions/cache/restore@v5
         with:
-          path: .ci/opencv-5.0.0
-          key: opencv-5.0.0-ubuntu-22.04-x64-minimal-v1-b0528f5a
+          path: .ci/opencv-5.1.0
+          key: opencv-5.1.0-ubuntu-22.04-x64-minimal-v1-1de97daf
 
       - name: Build minimal OpenCV 5
         if: steps.opencv-cache.outputs.cache-hit != 'true'
@@ -54,14 +54,13 @@ jobs:
           mkdir -p .ci /tmp/opencv-source /tmp/opencv-build
           curl --fail --location --retry 5 --retry-delay 5 \
             --retry-connrefused \
-            "https://github.com/opencv/opencv/archive/${OPENCV_VERSION}.tar.gz" \
-            --output /tmp/opencv.tar.gz
-          echo "${OPENCV_SOURCE_SHA256}  /tmp/opencv.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/opencv.tar.gz --strip-components=1 \
-            -C /tmp/opencv-source
-          cmake -S /tmp/opencv-source -B /tmp/opencv-build -G Ninja \
+            "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.zip" \
+            --output /tmp/opencv.zip
+          echo "${OPENCV_SOURCE_SHA256}  /tmp/opencv.zip" | sha256sum -c -
+          unzip -q /tmp/opencv.zip -d /tmp/opencv-source
+          cmake -S "/tmp/opencv-source/opencv-${OPENCV_VERSION}" -B /tmp/opencv-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/.ci/opencv-5.0.0" \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/.ci/opencv-5.1.0" \
             -DCMAKE_INSTALL_RPATH='$ORIGIN' \
             -DBUILD_LIST=core,imgproc,imgcodecs,dnn \
             -DBUILD_SHARED_LIBS=ON -DBUILD_EXAMPLES=OFF -DBUILD_JAVA=OFF \
@@ -80,7 +79,7 @@ jobs:
         if: steps.opencv-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: .ci/opencv-5.0.0
+          path: .ci/opencv-5.1.0
           key: ${{ steps.opencv-cache.outputs.cache-primary-key }}
 
       - name: Configure sanitizer build
@@ -97,7 +96,7 @@ jobs:
           python3 scripts/validate_contracts.py
           python3 scripts/validate_dependencies.py
           python3 scripts/validate_release_version.py
-          config="$(find "$GITHUB_WORKSPACE/.ci/opencv-5.0.0" \
+          config="$(find "$GITHUB_WORKSPACE/.ci/opencv-5.1.0" \
             -name OpenCVConfig.cmake -print -quit)"
           test -n "$config"
           cmake -S . -B build/sanitizers -G Ninja \
@@ -107,7 +106,7 @@ jobs:
 
       - name: Build and run native tests
         env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/opencv-5.0.0/lib
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/opencv-5.1.0/lib
         run: |
           cmake --build build/sanitizers --parallel 2
           ctest --test-dir build/sanitizers --output-on-failure
@@ -122,7 +121,7 @@ jobs:
 
       - name: HTTP, malformed input, and recovery tests
         env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/opencv-5.0.0/lib
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/opencv-5.1.0/lib
         run: |
           python3 scripts/config_contract_test.py \
             --package-dir build/sanitizer-package

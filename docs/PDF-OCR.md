@@ -33,9 +33,9 @@ generally thread-safe.
 Linux and macOS packages accept an optional PDFium runtime at packaging time:
 
 ```bash
-bash scripts/package_linux.sh build/ci .ci/opencv-5.0.0 dist 1.1.0 x64 \
+bash scripts/package_linux.sh build/ci .ci/opencv-5.1.0 dist 1.1.0 x64 \
   /opt/pdfium/x86_64/libpdfium.so
-bash scripts/package_macos.sh build/ci .ci/opencv-5.0.0 dist 1.1.0 \
+bash scripts/package_macos.sh build/ci .ci/opencv-5.1.0 dist 1.1.0 \
   /opt/pdfium/arm64/libpdfium.dylib
 ```
 

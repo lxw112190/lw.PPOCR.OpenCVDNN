@@ -5,7 +5,6 @@
 #include <lw/ppocr/core/model_manifest.hpp>
 
 #include <opencv2/dnn.hpp>
-#include <opencv2/core/version.hpp>
 #include <opencv2/imgproc.hpp>
 
 #include <algorithm>
@@ -27,20 +26,14 @@ double Milliseconds(Clock::time_point start, Clock::time_point end) {
     return std::chrono::duration<double, std::milli>(end - start).count();
 }
 
-void ConfigureCpuBackend(cv::dnn::Net& net) {
+cv::dnn::Net LoadOnnxNet(const std::vector<unsigned char>& bytes) {
+    cv::dnn::Net net = cv::dnn::readNetFromONNX(bytes, cv::dnn::ENGINE_OPENCV);
     net.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
-#if CV_VERSION_MAJOR < 5
-    // OpenCV 5's new graph engine currently runs on CPU by default and emits
-    // a warning when a target is selected explicitly.
-    net.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
-#endif
+    return net;
 }
 
 cv::dnn::Net LoadOnnxNet(const std::filesystem::path& path) {
-    const std::vector<unsigned char> bytes = core::ReadBinaryFile(path);
-    cv::dnn::Net net = cv::dnn::readNetFromONNX(bytes);
-    ConfigureCpuBackend(net);
-    return net;
+    return LoadOnnxNet(core::ReadBinaryFile(path));
 }
 
 class Detector {
@@ -156,26 +149,22 @@ public:
         std::vector<core::OcrRegion>& regions,
         core::StageTiming& timing) {
         const Clock::time_point total_start = Clock::now();
-        constexpr float mean[3] = {0.5f, 0.5f, 0.5f};
-        constexpr float scale[3] = {2.0f, 2.0f, 2.0f};
+        const size_t line_elements = 3ULL * height_ * width_;
 
         for (size_t begin = 0; begin < images.size();
              begin += static_cast<size_t>(batch_size_)) {
             const size_t end = std::min(
                 images.size(), begin + static_cast<size_t>(batch_size_));
             const Clock::time_point preprocess_start = Clock::now();
-            std::vector<cv::Mat> resized;
-            resized.reserve(end - begin);
+            const int batch_count = static_cast<int>(end - begin);
+            input_.resize(batch_count * line_elements);
             for (size_t index = begin; index < end; ++index) {
-                resized.push_back(core::ResizeForClassification(
-                    images[index], height_, width_));
+                core::PrepareLineInput(images[index], height_, width_, 0,
+                    resize_buffer_, input_.data() + (index - begin) * line_elements);
             }
-            input_.resize(resized.size() * 3ULL * height_ * width_);
-            core::NormalizePermuteBatchBgr(resized, input_.data(), mean, scale);
             const Clock::time_point preprocess_end = Clock::now();
 
-            const int dimensions[] = {
-                static_cast<int>(resized.size()), 3, height_, width_};
+            const int dimensions[] = {batch_count, 3, height_, width_};
             cv::Mat blob(4, dimensions, CV_32F, input_.data());
             const Clock::time_point inference_start = Clock::now();
             net_.setInput(blob);
@@ -193,7 +182,7 @@ public:
             const int output_batch = output.size[0];
             const int class_count = output.size[1];
             const float* values = output.ptr<float>();
-            const int count = std::min(output_batch, static_cast<int>(resized.size()));
+            const int count = std::min(output_batch, batch_count);
             for (int batch = 0; batch < count; ++batch) {
                 const float* row = values + static_cast<size_t>(batch) * class_count;
                 const float* maximum = std::max_element(row, row + class_count);
@@ -215,6 +204,7 @@ public:
 
 private:
     cv::dnn::Net net_;
+    cv::Mat resize_buffer_;
     std::vector<float> input_;
     int height_ = 48;
     int width_ = 192;
@@ -223,6 +213,12 @@ private:
 };
 
 class Recognizer {
+    struct Worker {
+        cv::dnn::Net net;
+        cv::Mat resize_buffer;
+        std::vector<float> input;
+    };
+
 public:
     Recognizer(const core::ModelStage& model,
         const std::filesystem::path& dictionary,
@@ -230,14 +226,11 @@ public:
         : labels_(core::ReadDictionary(core::PathToUtf8(dictionary))),
           height_(model.input_shape[2]),
           minimum_width_(model.input_shape[3]),
-          batch_size_(config.rec_batch_size),
-          concurrency_(config.rec_concurrency) {
+          batch_size_(config.rec_batch_size) {
         const std::vector<unsigned char> bytes = core::ReadBinaryFile(model.path);
-        nets_.reserve(static_cast<size_t>(concurrency_));
-        for (int index = 0; index < concurrency_; ++index) {
-            cv::dnn::Net net = cv::dnn::readNetFromONNX(bytes);
-            ConfigureCpuBackend(net);
-            nets_.push_back(std::move(net));
+        workers_.reserve(static_cast<size_t>(config.rec_concurrency));
+        for (int index = 0; index < config.rec_concurrency; ++index) {
+            workers_.push_back({LoadOnnxNet(bytes), {}, {}});
         }
     }
 
@@ -264,7 +257,15 @@ public:
             batches.emplace_back(sorted.begin() + begin, sorted.begin() + end);
         }
 
-        const size_t worker_count = std::min(nets_.size(), batches.size());
+        const size_t worker_count = std::min(workers_.size(), batches.size());
+        if (worker_count == 1) {
+            for (const auto& batch : batches) {
+                RunBatch(workers_.front(), batch, images, regions, timing);
+            }
+            timing.total_ms = Milliseconds(total_start, Clock::now());
+            return;
+        }
+
         std::atomic<size_t> next_batch{0};
         std::vector<std::future<core::StageTiming>> workers;
         workers.reserve(worker_count);
@@ -272,14 +273,13 @@ public:
             workers.push_back(std::async(std::launch::async,
                 [this, worker, &next_batch, &batches, &images, &regions]() {
                     core::StageTiming worker_timing;
-                    std::vector<float> input;
                     for (;;) {
                         const size_t batch_index = next_batch.fetch_add(1);
                         if (batch_index >= batches.size()) {
                             break;
                         }
-                        RunBatch(nets_[worker], batches[batch_index], images,
-                            regions, input, worker_timing);
+                        RunBatch(workers_[worker], batches[batch_index], images,
+                            regions, worker_timing);
                     }
                     return worker_timing;
                 }));
@@ -299,11 +299,10 @@ public:
 
 private:
     void RunBatch(
-        cv::dnn::Net& net,
+        Worker& worker,
         const std::vector<size_t>& indices,
         const std::vector<cv::Mat>& images,
         std::vector<core::OcrRegion>& regions,
-        std::vector<float>& input,
         core::StageTiming& timing) const {
         const Clock::time_point preprocess_start = Clock::now();
         float maximum_ratio = static_cast<float>(minimum_width_) / height_;
@@ -313,24 +312,20 @@ private:
         }
         const int batch_width = std::max(
             minimum_width_, static_cast<int>(std::ceil(height_ * maximum_ratio)));
-        std::vector<cv::Mat> resized;
-        resized.reserve(indices.size());
-        for (size_t index : indices) {
-            resized.push_back(core::ResizeForRecognition(
-                images[index], height_, batch_width));
+        const size_t line_elements = 3ULL * height_ * batch_width;
+        worker.input.resize(indices.size() * line_elements);
+        for (size_t line = 0; line < indices.size(); ++line) {
+            core::PrepareLineInput(images[indices[line]], height_, batch_width,
+                128, worker.resize_buffer, worker.input.data() + line * line_elements);
         }
-        input.resize(resized.size() * 3ULL * height_ * batch_width);
-        constexpr float mean[3] = {0.5f, 0.5f, 0.5f};
-        constexpr float scale[3] = {2.0f, 2.0f, 2.0f};
-        core::NormalizePermuteBatchBgr(resized, input.data(), mean, scale);
         const Clock::time_point preprocess_end = Clock::now();
 
         const int dimensions[] = {
             static_cast<int>(indices.size()), 3, height_, batch_width};
-        cv::Mat blob(4, dimensions, CV_32F, input.data());
+        cv::Mat blob(4, dimensions, CV_32F, worker.input.data());
         const Clock::time_point inference_start = Clock::now();
-        net.setInput(blob);
-        cv::Mat output = net.forward();
+        worker.net.setInput(blob);
+        cv::Mat output = worker.net.forward();
         const Clock::time_point inference_end = Clock::now();
 
         const Clock::time_point postprocess_start = Clock::now();
@@ -378,12 +373,11 @@ private:
         timing.postprocess_ms += Milliseconds(postprocess_start, postprocess_end);
     }
 
-    std::vector<cv::dnn::Net> nets_;
+    std::vector<Worker> workers_;
     std::vector<std::string> labels_;
     int height_ = 48;
     int minimum_width_ = 320;
     int batch_size_ = 1;
-    int concurrency_ = 1;
 };
 
 }  // namespace

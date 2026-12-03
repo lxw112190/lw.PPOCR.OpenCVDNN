@@ -7,12 +7,12 @@ baseline observed on UnionTech UOS Desktop 20 Professional ARM64:
 - Architecture: AArch64 / ARMv8-A
 - glibc: 2.28
 - GCC: 8.3
-- OpenCV DNN: 5.0.0, built for generic ARMv8-A
+- OpenCV DNN: 5.1.0 build target, generic ARMv8-A
 - Inference device: CPU
 
 ARM64 发布包在 GitHub 原生 AArch64 Runner 上、Debian 10 用户态中完成编译，目标是
 匹配统信 UOS Desktop 20 Professional ARM64 常见的 ABI 基线：glibc 2.28、GCC 8.3、
-ARMv8-A。OpenCV 5.0.0、OCR 动态库、HTTP 服务、模型、网页、GCC 运行库和服务脚本
+ARMv8-A。OpenCV 5.1.0、OCR 动态库、HTTP 服务、模型、网页、GCC 运行库和服务脚本
 均包含在发布包中。
 
 ## CI package / CI 产物

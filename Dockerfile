@@ -4,8 +4,8 @@ ARG UBUNTU_VERSION=20.04
 FROM ubuntu:${UBUNTU_VERSION} AS build
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG OPENCV_VERSION=5.0.0
-ARG OPENCV_SOURCE_SHA256=b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095
+ARG OPENCV_VERSION=5.1.0
+ARG OPENCV_SOURCE_SHA256=1de97dafda7e85aa8a3bc33774de6fab607b502ba37a34e859af1c57073f7767
 ARG TARGETARCH
 
 RUN if [ -n "${TARGETARCH}" ] && [ "${TARGETARCH}" != "amd64" ]; then \
@@ -13,18 +13,17 @@ RUN if [ -n "${TARGETARCH}" ] && [ "${TARGETARCH}" != "amd64" ]; then \
     fi
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl libjpeg-dev libpng-dev \
-      libtiff-dev pkg-config python3-pip tar zlib1g-dev && \
+      libtiff-dev pkg-config python3-pip tar unzip zlib1g-dev && \
     python3 -m pip install --no-cache-dir cmake==3.31.6 ninja==1.11.1.4 && \
     rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /tmp/opencv-source /tmp/opencv-build /opt/opencv && \
     curl --fail --location --retry 5 --retry-delay 5 --retry-connrefused \
-      "https://github.com/opencv/opencv/archive/${OPENCV_VERSION}.tar.gz" \
-      --output /tmp/opencv.tar.gz && \
-    echo "${OPENCV_SOURCE_SHA256}  /tmp/opencv.tar.gz" | sha256sum -c - && \
-    tar -xzf /tmp/opencv.tar.gz --strip-components=1 \
-      -C /tmp/opencv-source && \
-    cmake -S /tmp/opencv-source -B /tmp/opencv-build -G Ninja \
+      "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.zip" \
+      --output /tmp/opencv.zip && \
+    echo "${OPENCV_SOURCE_SHA256}  /tmp/opencv.zip" | sha256sum -c - && \
+    unzip -q /tmp/opencv.zip -d /tmp/opencv-source && \
+    cmake -S "/tmp/opencv-source/opencv-${OPENCV_VERSION}" -B /tmp/opencv-build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/opt/opencv \
       -DCMAKE_INSTALL_RPATH='$ORIGIN' \
@@ -40,7 +39,7 @@ RUN mkdir -p /tmp/opencv-source /tmp/opencv-build /opt/opencv && \
       -DWITH_TBB=OFF -DWITH_WEBP=OFF && \
     cmake --build /tmp/opencv-build --parallel 2 && \
     cmake --install /tmp/opencv-build && \
-    rm -rf /tmp/opencv-source /tmp/opencv-build /tmp/opencv.tar.gz
+    rm -rf /tmp/opencv-source /tmp/opencv-build /tmp/opencv.zip
 
 WORKDIR /src
 COPY . .

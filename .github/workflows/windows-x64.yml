@@ -21,7 +21,7 @@ concurrency:
 
 env:
   PACKAGE_VERSION: 1.1.0
-  OPENCV_WINDOWS_SHA256: 9c6c1fcea58acdf06edba13148b2246e00c2658143fa51e61ecd370db8c39f63
+  OPENCV_WINDOWS_SHA256: 7f3365154dcc3543eb75855e9dd1e144e94c7f666be16ed2e563faa5d93b0b7b
 
 jobs:
   windows-x64:
@@ -67,13 +67,13 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/opencv
-          key: opencv-5.0.0-windows-x64-prebuilt-v2-9c6c1fce
+          key: opencv-5.1.0-windows-x64-prebuilt-v2-7f336515
 
       - name: Download and extract OpenCV
         if: steps.opencv-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          $url = "https://downloads.sourceforge.net/project/opencvlibrary/5.0.0/opencv-5.0.0-windows.exe"
+          $url = "https://github.com/opencv/opencv/releases/download/5.1.0/opencv-5.1.0-windows.exe"
           $archive = Join-Path $env:RUNNER_TEMP "opencv.exe"
           curl.exe -L --fail --show-error --retry 5 --retry-delay 10 `
             --output $archive $url
@@ -100,8 +100,8 @@ jobs:
             -Filter OpenCVConfig.cmake -File -Recurse | Select-Object -First 1
           if (-not $config) { throw "OpenCVConfig.cmake not found" }
           $bin = Get-ChildItem "${{ runner.temp }}/opencv" `
-            -Filter opencv_world500.dll -File -Recurse | Select-Object -First 1
-          if (-not $bin) { throw "opencv_world500.dll not found" }
+            -Filter opencv_world510.dll -File -Recurse | Select-Object -First 1
+          if (-not $bin) { throw "opencv_world510.dll not found" }
           "OpenCV_DIR=$($config.Directory.FullName)" | Out-File $env:GITHUB_ENV -Append
           "OpenCV_BIN=$($bin.Directory.FullName)" | Out-File $env:GITHUB_ENV -Append
 

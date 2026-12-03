@@ -15,24 +15,16 @@ cv::Mat ResizeForDetection(
     float& ratio_h,
     float& ratio_w);
 
-cv::Mat ResizeForRecognition(
+void PrepareLineInput(
     const cv::Mat& image,
     int target_height,
-    int target_width);
-
-cv::Mat ResizeForClassification(
-    const cv::Mat& image,
-    int target_height,
-    int target_width);
+    int target_width,
+    unsigned char pad_value,
+    cv::Mat& resize_buffer,
+    float* destination);
 
 void NormalizePermuteBgr(
     const cv::Mat& image,
-    float* destination,
-    const float mean[3],
-    const float scale[3]);
-
-void NormalizePermuteBatchBgr(
-    const std::vector<cv::Mat>& images,
     float* destination,
     const float mean[3],
     const float scale[3]);

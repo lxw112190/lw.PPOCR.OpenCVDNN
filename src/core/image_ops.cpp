@@ -34,46 +34,40 @@ cv::Mat ResizeForDetection(
     return resized;
 }
 
-cv::Mat ResizeForRecognition(
+void PrepareLineInput(
     const cv::Mat& image,
     int target_height,
-    int target_width) {
+    int target_width,
+    unsigned char pad_value,
+    cv::Mat& resize_buffer,
+    float* destination) {
     const float ratio = static_cast<float>(image.cols) /
         static_cast<float>(std::max(image.rows, 1));
     const int resized_width = std::min(
         target_width,
         std::max(1, static_cast<int>(std::ceil(target_height * ratio))));
 
-    cv::Mat resized;
-    cv::resize(image, resized, cv::Size(resized_width, target_height),
+    cv::resize(image, resize_buffer, cv::Size(resized_width, target_height),
         0.0, 0.0, cv::INTER_LINEAR);
-    if (resized_width < target_width) {
-        cv::copyMakeBorder(resized, resized, 0, 0, 0,
-            target_width - resized_width, cv::BORDER_CONSTANT,
-            cv::Scalar(128, 128, 128));
-    }
-    return resized;
-}
 
-cv::Mat ResizeForClassification(
-    const cv::Mat& image,
-    int target_height,
-    int target_width) {
-    const float ratio = static_cast<float>(image.cols) /
-        static_cast<float>(std::max(image.rows, 1));
-    const int resized_width = std::min(
-        target_width,
-        std::max(1, static_cast<int>(std::ceil(target_height * ratio))));
-
-    cv::Mat resized;
-    cv::resize(image, resized, cv::Size(resized_width, target_height),
-        0.0, 0.0, cv::INTER_LINEAR);
-    if (resized_width < target_width) {
-        cv::copyMakeBorder(resized, resized, 0, 0, 0,
-            target_width - resized_width, cv::BORDER_CONSTANT,
-            cv::Scalar(0, 0, 0));
+    // Write the normalized padding straight to each tensor plane.
+    constexpr float inverse_255 = 1.0f / 255.0f;
+    const float padding = (pad_value * inverse_255 - 0.5f) * 2.0f;
+    const size_t plane = static_cast<size_t>(target_height) * target_width;
+    for (int y = 0; y < target_height; ++y) {
+        const cv::Vec3b* pixels = resize_buffer.ptr<cv::Vec3b>(y);
+        float* blue = destination + static_cast<size_t>(y) * target_width;
+        float* green = blue + plane;
+        float* red = green + plane;
+        for (int x = 0; x < resized_width; ++x) {
+            blue[x] = (pixels[x][0] * inverse_255 - 0.5f) * 2.0f;
+            green[x] = (pixels[x][1] * inverse_255 - 0.5f) * 2.0f;
+            red[x] = (pixels[x][2] * inverse_255 - 0.5f) * 2.0f;
+        }
+        std::fill(blue + resized_width, blue + target_width, padding);
+        std::fill(green + resized_width, green + target_width, padding);
+        std::fill(red + resized_width, red + target_width, padding);
     }
-    return resized;
 }
 
 void NormalizePermuteBgr(
@@ -96,22 +90,6 @@ void NormalizePermuteBgr(
                     (value - mean[channel]) * scale[channel];
             }
         }
-    }
-}
-
-void NormalizePermuteBatchBgr(
-    const std::vector<cv::Mat>& images,
-    float* destination,
-    const float mean[3],
-    const float scale[3]) {
-    if (images.empty()) {
-        return;
-    }
-    const size_t image_elements =
-        static_cast<size_t>(images.front().rows) * images.front().cols * 3;
-    for (size_t index = 0; index < images.size(); ++index) {
-        NormalizePermuteBgr(images[index],
-            destination + index * image_elements, mean, scale);
     }
 }
 
