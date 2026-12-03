@@ -1029,14 +1029,14 @@ LONG WINAPI UnhandledExceptionHandler(EXCEPTION_POINTERS* pointers) {
 }
 #endif
 
-json CallOcr(lw_ppocr_handle handle, const std::vector<uint8_t>& encoded,
-             bool recognition_only) {
+json CallOcr(lw_ppocr_handle handle, const uint8_t* encoded,
+             size_t encoded_size, bool recognition_only) {
     char* output = nullptr;
     uint64_t length = 0;
     const lw_ppocr_status status = recognition_only
-        ? lw_ppocr_recognize_encoded(handle, encoded.data(), encoded.size(),
+        ? lw_ppocr_recognize_encoded(handle, encoded, encoded_size,
             &output, &length)
-        : lw_ppocr_ocr_encoded(handle, encoded.data(), encoded.size(),
+        : lw_ppocr_ocr_encoded(handle, encoded, encoded_size,
             &output, &length);
     if (status != LW_PPOCR_STATUS_OK) {
         const std::string error = LastError(handle);
@@ -1318,10 +1318,10 @@ void HandleApi(const ServiceConfig& config, EnginePool& engines,
             if (request.body.empty()) {
                 throw std::invalid_argument("binary image body is empty");
             }
-            const std::vector<uint8_t> encoded(
-                request.body.begin(), request.body.end());
             auto lease = AcquireEngine(config, engines);
-            native = CallOcr(lease.get(), encoded, recognition_only);
+            native = CallOcr(lease.get(),
+                reinterpret_cast<const uint8_t*>(request.body.data()),
+                request.body.size(), recognition_only);
         } else {
             const json body = json::parse(request.body);
             if (!body.is_object()) {
@@ -1377,7 +1377,7 @@ void HandleApi(const ServiceConfig& config, EnginePool& engines,
                     throw std::invalid_argument(error);
                 }
                 auto lease = AcquireEngine(config, engines);
-                native = CallOcr(lease.get(), encoded, recognition_only);
+                native = CallOcr(lease.get(), encoded.data(), encoded.size(), recognition_only);
             }
         }
         native["ok"] = true;
@@ -1385,7 +1385,7 @@ void HandleApi(const ServiceConfig& config, EnginePool& engines,
         native["backend"] = "opencv-dnn";
         native["timing"]["server_total_ms"] =
             Milliseconds(start, Clock::now());
-        const size_t count = native.value("result", json::array()).size();
+        const size_t count = native.at("result").size();
         SetJson(response, native);
         LogRequest(config, request, response, request_id, operation, start,
             count, &native);

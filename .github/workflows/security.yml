@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGE_VERSION: 1.1.0
+  PACKAGE_VERSION: 1.2.0
   OPENCV_VERSION: 5.1.0
   OPENCV_SOURCE_SHA256: 1de97dafda7e85aa8a3bc33774de6fab607b502ba37a34e859af1c57073f7767
 

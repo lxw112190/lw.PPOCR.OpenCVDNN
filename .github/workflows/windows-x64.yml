@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PACKAGE_VERSION: 1.1.0
+  PACKAGE_VERSION: 1.2.0
   OPENCV_WINDOWS_SHA256: 7f3365154dcc3543eb75855e9dd1e144e94c7f666be16ed2e563faa5d93b0b7b
 
 jobs:

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,11 @@ struct Page {
     double render_ms = 0.0;
 };
 
+class TotalPixelLimitExceeded final : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
 class Document final {
 public:
     Document(const uint8_t* data, uint64_t size, const Options& options);
@@ -53,7 +59,8 @@ public:
     Document& operator=(const Document&) = delete;
 
     uint32_t page_count() const noexcept;
-    Page process_page(uint32_t page_index, bool extract_text, bool render);
+    Page process_page(uint32_t page_index, bool extract_text, bool render,
+                      uint64_t remaining_pixels);
 
 private:
     class Impl;

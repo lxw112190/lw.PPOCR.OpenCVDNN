@@ -8,14 +8,15 @@
 模型来源、校验和切换方式见 [PP-OCRv6 ONNX 模型](models/README.md)。
 项目不依赖 Paddle Runtime、ONNX Runtime、DirectML、OpenVINO 或 TensorRT。
 
-> 当前正式版本：`v1.1.0`。C ABI v1、HTTP API v1、配置 Schema v1、JSONL
-> 日志 Schema v1 与模型清单 Schema v1 已正式冻结；整个 1.x 系列保持向后兼容，
-> 破坏性修改必须进入新的主版本或 v2 契约。正式生产部署前仍应在目标环境验证发布包。
+当前版本为 **v1.2.0**，使用 **OpenCV 5.1.0** 和 **cpp-httplib 0.69.0**。
+C ABI、HTTP API、配置、日志和模型清单继续使用 v1 契约。
+[下载发布包](https://github.com/lxw112190/lw.PPOCR.OpenCVDNN/releases/tag/v1.2.0)
+· [更新说明](docs/releases/v1.2.0.md)
 
 ## 主要能力
 
-- 完整 OCR：检测 → 可选方向分类 → 文字识别。
-- 仅识别：客户已裁剪文字区域时跳过检测；HTTP 默认每批最多 32 张，配置上限为 256 张，并按 8 张分块推理。
+- 完整 OCR：检测 → 可选方向分类 → 文字识别。超长文字行取左侧窗口做方向分类，校正后识别整行。
+- 仅识别：已裁剪文字区域可跳过检测。HTTP 默认每批最多 32 张，配置上限为 256 张。识别按填充后的张量大小拆批，结果按输入顺序返回。
 - 稳定 C API：输入 JPEG/PNG/BMP 等编码图片字节，输出 UTF-8 JSON。
 - C、C# P/Invoke 和 Python ctypes 调用示例。
 - HTTP API：支持图片二进制直传、JSON/Base64 请求和原始 PDF 上传，提供 `/api/ocr`、`/api/recognize`、`/api/pdf/ocr`、`/health`；PDF 接口按页面处理文字层、OCR 或混合结果。
@@ -31,26 +32,20 @@
 
 ## 性能测试摘要
 
-以下结果来自 2026-08-01 的 Windows 本机测试：AMD Ryzen 7 7735H（8 核 16
-线程）、16 GB 内存、Windows 10 22H2、OpenCV DNN 5.0.0 CPU。HTTP 客户端
-通过回环地址使用 keep-alive 和二进制图片请求，正式采集前执行并发预热，测试期间
-关闭文件日志。
+在 Ryzen 7 7735H、Windows 10 22H2 上，用 PP-OCRv6 Tiny、单引擎和 OpenCV 5.1.0
+CPU 四线程对照测试。混批请求包含 7 条短行和 1 条 1600×48 的合成长行，
+延迟取本机 HTTP 客户端测量值。
 
-| 场景                   | 引擎数 / 并发 |         吞吐 | 客户端 P95 | 热身后 RSS |
-| ---------------------- | ------------: | -----------: | ---------: | ---------: |
-| 完整 OCR               |         1 / 1 |   6.17 req/s |  177.97 ms |  约 151 MB |
-| 完整 OCR               |         2 / 2 |   6.98 req/s |  336.50 ms |  约 284 MB |
-| 仅识别（已裁剪文字行） |         1 / 1 | 126.14 req/s |    9.39 ms |  约 154 MB |
-| 仅识别（已裁剪文字行） |         2 / 2 | 172.69 req/s |   13.68 ms |  约 287 MB |
-| 仅识别（已裁剪文字行） |         4 / 4 | 199.80 req/s |   24.32 ms |  约 551 MB |
+| 指标 | 拆批前 | v1.2.0 |
+| --- | ---: | ---: |
+| 长短行混批 P50 | 153 ms | 50 ms |
+| 长短行混批 P95 | 176 ms | 52 ms |
+| 长短行混批峰值 RSS | 235 MiB | 78 MiB |
+| 500×500 整图 OCR P50 | 137 ms | 138 ms |
 
-1000 次多尺寸、并发 4 稳定性测试全部成功，RSS 净增长 `2.32 MB`，异常输入后
-正常 OCR 可以恢复。完整 OCR 在这台机器上使用 4 个引擎会因 CPU 争用而降低吞吐，
-因此默认仍建议从 `engine_instances=1` 开始；仅识别场景可以从 2 个引擎开始评估。
-这些结果用于配置选型参考，不代表其他图片、CPU 或操作系统上的性能承诺。
-
-详细环境、测试方法、完整延迟分位数、内存数据和复现命令见
-[v1.0.0-rc.3 Windows 本机性能报告](docs/performance/v1.0.0-rc.3-windows-local.md)。
+混批的 8 条输出文本和顺序一致。另有 614 条带标注的生成文字行用于复测，结果中的
+文本、置信度和方向标签一致。实际收益取决于输入行宽分布和运行环境。
+[历史并发与稳定性测试](docs/performance/v1.0.0-rc.3-windows-local.md)
 
 ## 快速使用 HTTP 服务
 
@@ -84,12 +79,12 @@ chmod +x run-http-service.sh
 
 ### Docker / Docker Compose
 
-`v1.1.0` 提供正式的 `linux/amd64` 容器镜像。标签发布后可直接运行：
+`v1.2.0` 提供 `linux/amd64` 容器镜像。
 
 ```bash
 docker run -d --name lw-ppocr --restart unless-stopped \
   -p 8787:8787 -v lw-ppocr-logs:/data/logs \
-  ghcr.io/lxw112190/lw.ppocr.opencvdnn:1.1.0
+  ghcr.io/lxw112190/lw.ppocr.opencvdnn:1.2.0
 ```
 
 使用 Compose：
@@ -249,6 +244,7 @@ Linux 与 macOS CI 会在 OpenCV 编译安装成功后保存缓存，后续相�
 
 ## 质量、安全与兼容性文档
 
+- [v1.2.0 正式版说明](docs/releases/v1.2.0.md)
 - [v1.1.0 正式版说明](docs/releases/v1.1.0.md)
 - [v1.0.0-rc.3 发布候选说明](docs/releases/v1.0.0-rc.3.md)
 - [v1.0.0-rc.2 发布候选说明](docs/releases/v1.0.0-rc.2.md)
@@ -261,7 +257,7 @@ Linux 与 macOS CI 会在 OpenCV 编译安装成功后保存缓存，后续相�
 
 ## 并发建议
 
-单个推理实例内部串行执行。HTTP 服务通过 `engine_instances` 创建多个独立实例实现并行；每增加一个实例会重复加载三套模型并增加内存占用。通常从 `engine_instances=1`、`worker_threads=4`、`max_queued_requests=32`、`engine_wait_timeout_ms=5000` 开始压测，再按 CPU 核数、内存和延迟目标调整。HTTP 线程池以 `worker_threads` 为常驻线程数，过载期间最多按等待上限临时扩展；已经进入应用层但超过引擎等待名额的请求返回 `429`，等待超时返回 `503`。底层任务队列也使用相同硬上限，极端突发超过它时会直接拒绝连接。
+单个推理实例内部串行执行。HTTP 服务通过 `engine_instances` 创建多个独立实例实现并行；每个实例加载所选档位的检测、方向分类和识别模型，并保留自己的推理工作区。通常从 `engine_instances=1`、`worker_threads=4`、`max_queued_requests=32`、`engine_wait_timeout_ms=5000` 开始压测，再按 CPU 核数、内存和延迟目标调整。HTTP 线程池以 `worker_threads` 为常驻线程数，过载期间最多按等待上限临时扩展；已经进入应用层但超过引擎等待名额的请求返回 `429`，等待超时返回 `503`。底层任务队列也使用相同硬上限，极端突发超过它时会直接拒绝连接。
 
 ## 许可证
 

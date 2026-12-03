@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const auto text_page = document.process_page(0, true, false);
+    const auto text_page = document.process_page(0, true, false, options.max_total_pixels);
     if (!text_page.text_layer_usable || text_page.text.empty()) {
         std::cerr << "expected usable PDF text layer\n";
         return 1;
@@ -55,7 +55,15 @@ int main(int argc, char** argv) {
         }
     }
 
-    const auto rendered_page = document.process_page(0, false, true);
+    const uint64_t page_pixels = static_cast<uint64_t>(text_page.width) * text_page.height;
+    try {
+        document.process_page(0, false, true, page_pixels - 1);
+        std::cerr << "expected cumulative PDF pixel limit to reject the page\n";
+        return 1;
+    } catch (const lw::ppocr::pdf::TotalPixelLimitExceeded&) {
+    }
+
+    const auto rendered_page = document.process_page(0, false, true, page_pixels);
     if (rendered_page.image.empty() || rendered_page.width < 1 ||
         rendered_page.height < 1) {
         std::cerr << "expected rendered PDF page\n";

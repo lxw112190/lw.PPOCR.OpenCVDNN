@@ -502,7 +502,8 @@ public:
         return static_cast<uint32_t>(page_count_);
     }
 
-    Page process_page(uint32_t page_index, bool extract_text, bool render) {
+    Page process_page(uint32_t page_index, bool extract_text, bool render,
+                      uint64_t remaining_pixels) {
         std::lock_guard<std::mutex> lock(ApiMutex());
         Api& api = GetApi();
         if (page_index >= static_cast<uint32_t>(page_count_)) {
@@ -527,6 +528,9 @@ public:
             const uint64_t pixels = static_cast<uint64_t>(width) * height;
             if (pixels > options_.max_page_pixels) {
                 throw std::runtime_error("PDF page exceeds max_page_pixels");
+            }
+            if (pixels > remaining_pixels) {
+                throw TotalPixelLimitExceeded("PDF exceeds cumulative pixel limits");
             }
             result.width = width;
             result.height = height;
@@ -666,8 +670,9 @@ uint32_t Document::page_count() const noexcept {
     return impl_->page_count();
 }
 
-Page Document::process_page(uint32_t page_index, bool extract_text, bool render) {
-    return impl_->process_page(page_index, extract_text, render);
+Page Document::process_page(uint32_t page_index, bool extract_text, bool render,
+                            uint64_t remaining_pixels) {
+    return impl_->process_page(page_index, extract_text, render, remaining_pixels);
 }
 
 bool IsAvailable() {

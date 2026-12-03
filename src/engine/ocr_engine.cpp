@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <future>
+#include <limits>
 #include <mutex>
 #include <numeric>
 #include <sstream>
@@ -150,6 +152,7 @@ public:
         core::StageTiming& timing) {
         const Clock::time_point total_start = Clock::now();
         const size_t line_elements = 3ULL * height_ * width_;
+        constexpr int64_t max_source_aspect_ratio = 6;
 
         for (size_t begin = 0; begin < images.size();
              begin += static_cast<size_t>(batch_size_)) {
@@ -159,7 +162,11 @@ public:
             const int batch_count = static_cast<int>(end - begin);
             input_.resize(batch_count * line_elements);
             for (size_t index = begin; index < end; ++index) {
-                core::PrepareLineInput(images[index], height_, width_, 0,
+                const cv::Mat& line = images[index];
+                // Excessive horizontal compression makes glyph orientation ambiguous.
+                const int cls_width = static_cast<int>(std::min<int64_t>(
+                    line.cols, max_source_aspect_ratio * line.rows));
+                core::PrepareLineInput(line.colRange(0, cls_width), height_, width_, 0,
                     resize_buffer_, input_.data() + (index - begin) * line_elements);
             }
             const Clock::time_point preprocess_end = Clock::now();
@@ -213,6 +220,12 @@ private:
 };
 
 class Recognizer {
+    struct Batch {
+        size_t begin;
+        size_t end;
+        int width;
+    };
+
     struct Worker {
         cv::dnn::Net net;
         cv::Mat resize_buffer;
@@ -249,18 +262,31 @@ public:
                 static_cast<float>(images[right].cols) / images[right].rows;
         });
 
-        std::vector<std::vector<size_t>> batches;
-        for (size_t begin = 0; begin < sorted.size();
-             begin += static_cast<size_t>(batch_size_)) {
-            const size_t end = std::min(
-                sorted.size(), begin + static_cast<size_t>(batch_size_));
-            batches.emplace_back(sorted.begin() + begin, sorted.begin() + end);
+        // A wide line sets the padded width for every line in a batch.
+        // Limit that padded cost while still accepting a wide line on its own.
+        constexpr uint64_t width_budget_multiplier = 4;
+        const uint64_t column_budget = width_budget_multiplier * ReusableColumns();
+        std::vector<Batch> batches;
+        for (size_t begin = 0; begin < sorted.size();) {
+            Batch batch{begin, begin, minimum_width_};
+            const size_t end = begin + std::min(
+                sorted.size() - begin, static_cast<size_t>(batch_size_));
+            while (batch.end < end) {
+                const int width = LineWidth(images[sorted[batch.end]]);
+                if (batch.end != begin && batch.end - begin + 1 > column_budget / width) {
+                    break;
+                }
+                batch.width = width;
+                ++batch.end;
+            }
+            batches.push_back(batch);
+            begin = batch.end;
         }
 
         const size_t worker_count = std::min(workers_.size(), batches.size());
         if (worker_count == 1) {
             for (const auto& batch : batches) {
-                RunBatch(workers_.front(), batch, images, regions, timing);
+                RunBatch(workers_.front(), batch, sorted, images, regions, timing);
             }
             timing.total_ms = Milliseconds(total_start, Clock::now());
             return;
@@ -271,14 +297,14 @@ public:
         workers.reserve(worker_count);
         for (size_t worker = 0; worker < worker_count; ++worker) {
             workers.push_back(std::async(std::launch::async,
-                [this, worker, &next_batch, &batches, &images, &regions]() {
+                [this, worker, &next_batch, &batches, &sorted, &images, &regions]() {
                     core::StageTiming worker_timing;
                     for (;;) {
                         const size_t batch_index = next_batch.fetch_add(1);
                         if (batch_index >= batches.size()) {
                             break;
                         }
-                        RunBatch(workers_[worker], batches[batch_index], images,
+                        RunBatch(workers_[worker], batches[batch_index], sorted, images,
                             regions, worker_timing);
                     }
                     return worker_timing;
@@ -298,31 +324,52 @@ public:
     }
 
 private:
+    uint64_t ReusableColumns() const {
+        return static_cast<uint64_t>(minimum_width_) * batch_size_;
+    }
+
+    int LineWidth(const cv::Mat& line) const {
+        const float aspect = std::max(static_cast<float>(minimum_width_) / height_,
+            static_cast<float>(line.cols) / line.rows);
+        const double width = std::ceil(static_cast<double>(height_ * aspect));
+        if (width > (std::numeric_limits<int>::max)()) {
+            throw std::invalid_argument("recognition input is too wide");
+        }
+        return std::max(minimum_width_, static_cast<int>(width));
+    }
+
     void RunBatch(
         Worker& worker,
+        const Batch& batch,
         const std::vector<size_t>& indices,
         const std::vector<cv::Mat>& images,
         std::vector<core::OcrRegion>& regions,
         core::StageTiming& timing) const {
         const Clock::time_point preprocess_start = Clock::now();
-        float maximum_ratio = static_cast<float>(minimum_width_) / height_;
-        for (size_t index : indices) {
-            maximum_ratio = std::max(maximum_ratio,
-                static_cast<float>(images[index].cols) / images[index].rows);
+        const size_t batch_count = batch.end - batch.begin;
+        const uint64_t columns = static_cast<uint64_t>(batch_count) * batch.width;
+        const uint64_t elements_per_column = 3ULL * height_;
+        if (columns > worker.input.max_size() / elements_per_column) {
+            throw std::invalid_argument("recognition input tensor is too large");
         }
-        const int batch_width = std::max(
-            minimum_width_, static_cast<int>(std::ceil(height_ * maximum_ratio)));
-        const size_t line_elements = 3ULL * height_ * batch_width;
-        worker.input.resize(indices.size() * line_elements);
-        for (size_t line = 0; line < indices.size(); ++line) {
-            core::PrepareLineInput(images[indices[line]], height_, batch_width,
-                128, worker.resize_buffer, worker.input.data() + line * line_elements);
+        // Keep regular batch buffers warm. An outlier only owns its staging
+        // buffers for this forward pass.
+        const bool reuse_input = columns <= ReusableColumns();
+        std::vector<float> large_input;
+        cv::Mat large_resize_buffer;
+        auto& input = reuse_input ? worker.input : large_input;
+        auto& resize_buffer = reuse_input ? worker.resize_buffer : large_resize_buffer;
+        const size_t line_elements = static_cast<size_t>(elements_per_column * batch.width);
+        input.resize(batch_count * line_elements);
+        for (size_t line = 0; line < batch_count; ++line) {
+            core::PrepareLineInput(images[indices[batch.begin + line]], height_, batch.width,
+                128, resize_buffer, input.data() + line * line_elements);
         }
         const Clock::time_point preprocess_end = Clock::now();
 
         const int dimensions[] = {
-            static_cast<int>(indices.size()), 3, height_, batch_width};
-        cv::Mat blob(4, dimensions, CV_32F, worker.input.data());
+            static_cast<int>(batch_count), 3, height_, batch.width};
+        cv::Mat blob(4, dimensions, CV_32F, input.data());
         const Clock::time_point inference_start = Clock::now();
         worker.net.setInput(blob);
         cv::Mat output = worker.net.forward();
@@ -341,14 +388,14 @@ private:
         const float* values = output.ptr<float>();
         const size_t batch_stride =
             static_cast<size_t>(time_steps) * class_count;
-        const int count = std::min(output_batch, static_cast<int>(indices.size()));
+        const int count = std::min(output_batch, static_cast<int>(batch_count));
 
-        for (int batch = 0; batch < count; ++batch) {
+        for (int line = 0; line < count; ++line) {
             std::string text;
             float score_sum = 0.0f;
             int score_count = 0;
             int previous = -1;
-            const float* batch_values = values + static_cast<size_t>(batch) * batch_stride;
+            const float* batch_values = values + static_cast<size_t>(line) * batch_stride;
             for (int step = 0; step < time_steps; ++step) {
                 const float* row = batch_values + static_cast<size_t>(step) * class_count;
                 const float* maximum = std::max_element(row, row + class_count);
@@ -361,7 +408,7 @@ private:
                 }
                 previous = label;
             }
-            core::OcrRegion& region = regions[indices[static_cast<size_t>(batch)]];
+            core::OcrRegion& region = regions[indices[batch.begin + static_cast<size_t>(line)]];
             region.text = std::move(text);
             region.score = score_count > 0
                 ? score_sum / static_cast<float>(score_count)

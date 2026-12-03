@@ -555,8 +555,9 @@ lw_ppocr_status LW_PPOCR_CALL lw_ppocr_ocr_pdf_encoded(
                 const bool initial_extract = pdf_options.mode != PdfMode::Ocr;
                 const bool initial_render = pdf_options.mode == PdfMode::Ocr ||
                     pdf_options.mode == PdfMode::Hybrid;
+                const uint64_t remaining_pixels = pdf_options.max_total_pixels - total_pixels;
                 auto page = document.process_page(page_index, initial_extract,
-                    initial_render);
+                    initial_render, remaining_pixels);
                 std::string method;
                 if (pdf_options.mode == PdfMode::Text) {
                     method = "pdf_text";
@@ -577,20 +578,16 @@ lw_ppocr_status LW_PPOCR_CALL lw_ppocr_ocr_pdf_encoded(
                     // the page. Render the same page without extracting it a
                     // second time, then retain the classification metadata
                     // for hybrid output and diagnostics.
-                    auto rendered = document.process_page(page_index, false, true);
+                    auto rendered = document.process_page(page_index, false, true,
+                        remaining_pixels);
                     rendered.text = std::move(page.text);
                     rendered.text_layer_usable = page.text_layer_usable;
                     rendered.has_large_image = page.has_large_image;
                     rendered.text_extract_ms = page.text_extract_ms;
                     page = std::move(rendered);
                 }
-                const uint64_t page_pixels = static_cast<uint64_t>(page.width) *
+                total_pixels += static_cast<uint64_t>(page.width) *
                     static_cast<uint64_t>(page.height);
-                if (page_pixels > pdf_options.max_page_pixels ||
-                    page_pixels > pdf_options.max_total_pixels - total_pixels) {
-                    throw LimitExceeded("PDF exceeds cumulative pixel limits");
-                }
-                total_pixels += page_pixels;
 
                 json ocr = json::object();
                 if (!page.image.empty()) {
@@ -611,6 +608,8 @@ lw_ppocr_status LW_PPOCR_CALL lw_ppocr_ocr_pdf_encoded(
                     {"server_total", Milliseconds(overall_start, Clock::now())}
                 }}
             }, result_json_utf8, result_json_length);
+        } catch (const lw::ppocr::pdf::TotalPixelLimitExceeded& exception) {
+            throw LimitExceeded(exception.what());
         } catch (const LimitExceeded&) {
             throw;
         } catch (const std::bad_alloc&) {

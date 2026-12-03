@@ -8,16 +8,15 @@ The project bundles PP-OCRv6 Tiny, Small, and Medium and defaults to Tiny on CPU
 See the [model sources and selection guide](models/README.md) for provenance and configuration.
 Paddle Runtime, ONNX Runtime, DirectML, OpenVINO, and TensorRT are not required.
 
-> Current stable release: `v1.1.0`. C ABI v1, HTTP API v1,
-> configuration Schema v1, JSONL log Schema v1, and model-manifest Schema v1
-> are formally frozen. The 1.x line preserves backward compatibility;
-> breaking changes require a new major version or a versioned v2 contract.
-> Validate the release package on the target environment before production use.
+**v1.2.0** uses **OpenCV 5.1.0** and **cpp-httplib 0.69.0**. The C ABI, HTTP API,
+configuration, logs, and model manifests use the existing v1 contracts.
+[Downloads](https://github.com/lxw112190/lw.PPOCR.OpenCVDNN/releases/tag/v1.2.0)
+· [Release notes](docs/releases/v1.2.0.md)
 
 ## Features
 
-- Full OCR: detection, optional direction classification, and recognition.
-- Recognition only: skips detection for pre-cropped text-line images. HTTP batches default to 32 images, may be configured up to 256, and are inferred in chunks of eight.
+- Full OCR with detection, optional direction classification, and recognition. The classifier reads a left-hand window of very wide text lines before recognition processes the complete line.
+- Recognition only for pre-cropped text lines. HTTP batches default to 32 images and can be configured up to 256. Inference splits batches based on padded tensor size and returns results in input order.
 - C API: accepts encoded JPEG/PNG/BMP image bytes and returns UTF-8 JSON.
 - C, C# P/Invoke, and Python ctypes examples.
 - HTTP endpoints support direct binary image uploads, JSON/Base64 requests, and raw PDF uploads through `/api/ocr`, `/api/recognize`, `/api/pdf/ocr`, and `/health`; PDF pages select text-layer, OCR, or hybrid results.
@@ -33,31 +32,21 @@ Paddle Runtime, ONNX Runtime, DirectML, OpenVINO, and TensorRT are not required.
 
 ## Performance snapshot
 
-The following results were measured locally on 2026-08-01 with an AMD Ryzen 7
-7735H (8 cores / 16 threads), 16 GB RAM, Windows 10 22H2, and OpenCV DNN 5.0.0
-on CPU. The HTTP client used loopback, keep-alive, and binary image bodies. Each
-scenario was warmed up concurrently before measurement, with file logging
-disabled during the benchmark.
+Local HTTP measurements used PP-OCRv6 Tiny, one engine, and four OpenCV 5.1.0
+CPU threads on Windows 10 22H2 with a Ryzen 7 7735H. The mixed request contained
+seven short text lines and one synthetic 1600×48 line.
 
-| Workload | Engines / concurrency | Throughput | Client P95 | Warm RSS |
-| --- | ---: | ---: | ---: | ---: |
-| Full OCR | 1 / 1 | 6.17 req/s | 177.97 ms | about 151 MB |
-| Full OCR | 2 / 2 | 6.98 req/s | 336.50 ms | about 284 MB |
-| Recognition only (cropped line) | 1 / 1 | 126.14 req/s | 9.39 ms | about 154 MB |
-| Recognition only (cropped line) | 2 / 2 | 172.69 req/s | 13.68 ms | about 287 MB |
-| Recognition only (cropped line) | 4 / 4 | 199.80 req/s | 24.32 ms | about 551 MB |
+| Metric | Before width-aware batching | v1.2.0 |
+| --- | ---: | ---: |
+| Mixed-batch P50 | 153 ms | 50 ms |
+| Mixed-batch P95 | 176 ms | 52 ms |
+| Mixed-batch peak RSS | 235 MiB | 78 MiB |
+| 500×500 full OCR P50 | 137 ms | 138 ms |
 
-All 1,000 varied-size requests in the concurrency-4 stability run succeeded.
-RSS grew by `2.32 MB` net, and normal OCR recovered after malformed-input tests.
-Four engines reduced full-OCR throughput on this machine because of CPU
-contention, so start with `engine_instances=1` for full OCR. Two engines are a
-reasonable first benchmark for cropped-line recognition. These measurements
-are sizing guidance, not a performance guarantee for other images, CPUs, or
-operating systems.
-
-See the [v1.0.0-rc.3 Windows local performance report](docs/performance/v1.0.0-rc.3-windows-local.md)
-for the complete environment, methodology, latency percentiles, memory data,
-and reproduction commands.
+The eight mixed-batch texts and their order matched. A separate validation run
+matched text, confidence, and orientation labels for 614 generated text lines.
+Performance depends on line widths and the host environment.
+[Historical concurrency and stability benchmarks](docs/performance/v1.0.0-rc.3-windows-local.md)
 
 ## HTTP quick start
 
@@ -89,12 +78,12 @@ Open <http://127.0.0.1:8787/>. Startup output always shows the author, QQ contac
 
 ### Docker / Docker Compose
 
-`v1.1.0` provides the stable `linux/amd64` image. After the tag is published:
+`v1.2.0` provides a `linux/amd64` image.
 
 ```bash
 docker run -d --name lw-ppocr --restart unless-stopped \
   -p 8787:8787 -v lw-ppocr-logs:/data/logs \
-  ghcr.io/lxw112190/lw.ppocr.opencvdnn:1.1.0
+  ghcr.io/lxw112190/lw.ppocr.opencvdnn:1.2.0
 ```
 
 With Compose:
@@ -226,6 +215,7 @@ Linux and macOS CI save OpenCV only after a successful build and install, while 
 
 ## Quality, security, and compatibility documents
 
+- [v1.2.0 stable release notes](docs/releases/v1.2.0.md)
 - [v1.1.0 stable release notes](docs/releases/v1.1.0.md)
 - [v1.0.0-rc.3 release candidate notes](docs/releases/v1.0.0-rc.3.md)
 - [v1.0.0-rc.2 release candidate notes](docs/releases/v1.0.0-rc.2.md)
@@ -238,7 +228,7 @@ Linux and macOS CI save OpenCV only after a successful build and install, while 
 
 ## Concurrency
 
-One engine instance serializes inference. The HTTP service uses `engine_instances` independent instances for parallel work; every additional instance loads another copy of all three models. Start with `engine_instances=1`, `worker_threads=4`, `max_queued_requests=32`, and `engine_wait_timeout_ms=5000`, then tune on the target machine. The HTTP pool keeps `worker_threads` base threads and may temporarily expand by the bounded wait allowance during overload. Requests that reach application admission receive `429` when the engine wait queue is full and `503` when the wait times out. The low-level task queue uses the same hard bound and may reject the connection during a more extreme burst.
+One engine instance serializes inference. The HTTP service uses `engine_instances` independent instances for parallel work; each instance loads the detector, classifier, and recognizer for the selected tier and keeps its own workspace. Start with `engine_instances=1`, `worker_threads=4`, `max_queued_requests=32`, and `engine_wait_timeout_ms=5000`, then tune on the target machine. The HTTP pool keeps `worker_threads` base threads and may temporarily expand by the bounded wait allowance during overload. Requests that reach application admission receive `429` when the engine wait queue is full and `503` when the wait times out. The low-level task queue uses the same hard bound and may reject the connection during a more extreme burst.
 
 ## License and contact
 
